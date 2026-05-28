@@ -485,7 +485,8 @@ def post_process(xmin, xmax, ymin, ymax, field, out_path, s=2, title=""):
     plt.close(fig)
 
 
-def save_checkpoint(model, path, history, config, optimizer=None, scheduler=None, extra_state=None):
+def save_checkpoint(model, path, history, config, optimizer=None, scheduler=None,
+                    extra_state=None, optimizer_state_dict=None, scheduler_state_dict=None):
     checkpoint_dir = os.path.dirname(path)
     if checkpoint_dir:
         os.makedirs(checkpoint_dir, exist_ok=True)
@@ -494,9 +495,13 @@ def save_checkpoint(model, path, history, config, optimizer=None, scheduler=None
         "history": history,
         "config": config,
     }
-    if optimizer is not None:
+    if optimizer_state_dict is not None:
+        payload["optimizer_state_dict"] = optimizer_state_dict
+    elif optimizer is not None:
         payload["optimizer_state_dict"] = optimizer.state_dict()
-    if scheduler is not None:
+    if scheduler_state_dict is not None:
+        payload["scheduler_state_dict"] = scheduler_state_dict
+    elif scheduler is not None:
         payload["scheduler_state_dict"] = scheduler.state_dict()
     if extra_state is not None:
         payload["extra_state"] = extra_state
@@ -520,6 +525,8 @@ def parse_args():
     parser.add_argument("--lbfgs-iters", type=int, default=50000)
     parser.add_argument("--learning-rate", type=float, default=5e-4)
     parser.add_argument("--tmax", type=float, default=0.5)
+    parser.add_argument("--mu", type=float, default=0.005,
+                        help="Dynamic viscosity (Re=10: 0.005, Re=100: 0.0005)")
     parser.add_argument("--period", type=float, default=1.0,
                         help="Inlet sin period (s). Must match the reference generator. Default 1.0.")
     parser.add_argument("--exp-name", default="vanilla",
@@ -563,7 +570,8 @@ def main():
     args = parse_args()
 
     # Derive experiment-scoped paths from --exp-name when not set explicitly.
-    ckpt_dir = f"results/checkpoints/{args.exp_name}"
+    run_dir = f"results/experiments/{args.exp_name}"
+    ckpt_dir = f"{run_dir}/checkpoints"
     if not args.checkpoint:
         args.checkpoint = f"{ckpt_dir}/latest.pt"
     if not args.best_checkpoint:
@@ -571,9 +579,9 @@ def main():
     if not args.lbfgs_checkpoint:
         args.lbfgs_checkpoint = f"{ckpt_dir}/latest_lbfgs.pt"
     if not args.output_dir:
-        args.output_dir = f"results/figures/{args.exp_name}"
+        args.output_dir = f"{run_dir}/figures"
     if not args.loss_history:
-        args.loss_history = f"results/logs/{args.exp_name}/loss_history.pkl"
+        args.loss_history = f"{run_dir}/logs/loss_history.pkl"
 
     device = resolve_device(args.device)
     print("Using device:", device, flush=True)
@@ -584,7 +592,7 @@ def main():
 
     uv_layers = [3] + 7 * [50] + [5]
     data = build_training_data(device=device, tmax=args.tmax, period=args.period)
-    model = PINNLaminarFlowTransient(uv_layers=uv_layers, lb=data["lb"], ub=data["ub"]).to(device)
+    model = PINNLaminarFlowTransient(uv_layers=uv_layers, lb=data["lb"], ub=data["ub"], mu=args.mu).to(device)
 
     optimizer_state = None
     scheduler_state = None
@@ -597,6 +605,11 @@ def main():
     lbfgs_optimizer_state = None
     if args.load_checkpoint:
         ckpt = load_checkpoint(model, args.load_checkpoint, map_location=device)
+        ckpt_mu = ckpt.get("config", {}).get("mu")
+        if ckpt_mu is not None and ckpt_mu != args.mu:
+            print(f"[mu] CLI --mu={args.mu} overridden by checkpoint mu={ckpt_mu}", flush=True)
+            args.mu = ckpt_mu
+            model.mu = ckpt_mu
         raw_optimizer_state = ckpt.get("optimizer_state_dict")
         scheduler_state = ckpt.get("scheduler_state_dict")
         existing_history = list(ckpt.get("history", []))
@@ -662,6 +675,7 @@ def main():
             "lbfgs_iters": args.lbfgs_iters,
             "learning_rate": args.learning_rate,
             "tmax": args.tmax,
+            "mu": args.mu,
             "scheduler": args.scheduler,
             "scheduler_step_size": args.scheduler_step_size,
             "scheduler_gamma": args.scheduler_gamma,
