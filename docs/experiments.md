@@ -88,7 +88,8 @@ An error of 100% means that the network predicts almost no flow. With fixed weig
 Both backends ran 1,000 loss evaluations with the same script, `src/unsteady_strict_reproduce.py --lbfgs-backend {scipy,torch}`. Logs and `nvidia-smi` samples are in `results/experiments/lbfgs_backend_benchmark/`.
 
 - GPU energy is the mean GPU power over all samples times the run time. CPU energy was not measured.
-- SciPy also used much more CPU time: 78 minutes against 3 minutes for PyTorch (`time_scipy.log`, `time_torch.log`).
+- The loss after 1,000 evaluations is 1.618e-2 with SciPy and 1.595e-2 with PyTorch.
+- CPU time is the `user` time of the whole run: 78 min 20 s for SciPy and 2 min 47 s for PyTorch (`time_scipy.log`, `time_torch.log`).
 - The course report names an RTX 3090. The logs do not record the GPU model.
 
 ## Steady-flow study (teammate's work)

@@ -2,7 +2,27 @@
 
 [![CI](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml)
 
-A neural network that learns the flow around a cylinder from the Navier-Stokes equations and the boundary and initial conditions, with no flow data in training. This project reproduces the method of Rao et al. in PyTorch, keeps its optimizer on the GPU, and tests whether learning early times first helps. The runs so far do not prove that it does.
+**Why it is needed.** A physics-informed neural network (PINN) learns a flow from its equations and its boundary and initial conditions, with no measured or simulated flow data. The price is training time, 1.6 to 4 hours per run here. In the original method, the optimizer of the long second stage (L-BFGS) runs on the CPU, and every step copies data between CPU and GPU. In our benchmark, the GPU was then only 68% busy.
+
+**What I contributed.** In a team of four, I ported the method of Rao et al. to PyTorch, replaced its CPU optimizer with PyTorch's L-BFGS, which keeps all data on the GPU, and wrote the flow solver that all models are scored against.
+
+| 1,000 loss evaluations of the same model | L-BFGS on the CPU (SciPy) | On the GPU (PyTorch) | Change |
+|---|---|---|---|
+| Run time | 204.1 s | 166.4 s | **1.23× faster** |
+| GPU energy | 59.8 kJ | 53.2 kJ | **11% less** |
+| CPU time | 78 min | 2.8 min | 28× less |
+| Loss reached | 0.0162 | 0.0160 | about equal |
+
+One run each. The CPU time is summed over all cores.
+
+**How accurate it is.** The best of our eight runs, about 7 hours in two stages, matches the original authors' network in velocity but not in pressure:
+
+| Mean error against our flow solver | u (along the flow) | v (across) | Pressure |
+|---|---|---|---|
+| Our best run | 4.64% | 18.60% | 8.89% |
+| Original authors' network | 4.75% | 18.47% | 4.79% |
+
+The flow is a small test case, which our conventional solver computes in about 3 seconds. The subject here is the cost and the accuracy of the training.
 
 ![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.gif)
 
@@ -13,9 +33,6 @@ A neural network that learns the flow around a cylinder from the Navier-Stokes e
 | Problem | 2D incompressible flow around a cylinder, Reynolds number 10, 0 to 0.5 s |
 | Network | 7 hidden layers of 50 units, about 136,000 training points in space and time |
 | Reference | Own finite-difference flow solver, 220 × 82 grid |
-| Best of our runs | Mean error 4.64% / 18.60% / 8.89% for u / v / pressure |
-| Original authors' weights | 4.75% / 18.47% / 4.79% on the same reference |
-| GPU optimizer | 1.23× faster than SciPy, with 11% less GPU energy |
 | Check it yourself | Weights of 8 runs are included; the error table recomputes on a CPU |
 
 ```mermaid
@@ -115,6 +132,7 @@ SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradient
 | | SciPy | PyTorch on GPU | Change |
 |---|---|---|---|
 | Time | 204.1 s | 166.4 s | 1.23× faster |
+| CPU time | 78 min | 2.8 min | 28× less |
 | GPU energy | 59.8 kJ | 53.2 kJ | 11% lower |
 | GPU utilization | 68% | 81% | +13 points |
 
