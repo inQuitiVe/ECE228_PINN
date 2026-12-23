@@ -7,7 +7,7 @@ residual-based-resampling ablation reported alongside the project.
 
 | File | What it is |
 |------|------------|
-| `steady_org.py` | Straight TF2 port of the original steady baseline. |
+| `steady_org.py` | Straight TF2 port of the original steady baseline. Shows a plot first and trains after you close it. |
 | `Steady_ref.py` | Reference/baseline run (headless `Agg` backend). |
 | `Steady_adaptive.py` | Adaptive residual-based collocation resampling. Tunable via env vars `SWEEP_NSEED`, `SWEEP_ACCEPTQ`, `SWEEP_NEXPLORE`, `SWEEP_LBFGS_MAXITER`. |
 | `Steady_loss_anneal.py` | Learning-rate-annealing loss-weighting variant. |
