@@ -8,8 +8,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
-from pyDOE import lhs
 from scipy.optimize import minimize
+
+from sampling import lhs
 
 
 STRICT_NOTES = (
@@ -679,7 +680,7 @@ def save_checkpoint(model, path, history, config, optimizer=None, scheduler=None
 
 
 def load_checkpoint(model, path, map_location):
-    checkpoint = torch.load(path, map_location=map_location)
+    checkpoint = torch.load(path, map_location=map_location, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     print("Loaded PyTorch checkpoint from %s" % path, flush=True)
     return checkpoint

@@ -1,14 +1,14 @@
 # Reference Datasets
 
-Tracked CFD reference data and generated visualizations used for PINN training and evaluation.
+CFD reference data used to score the networks. It is not used in training. The figure scripts write to `figures/`, which git ignores.
 
 ## Re=10 Unsteady Reference
 
 - Data: `unsteady_reference.mat`
 - Generator: `gen_unsteady_reference.py`
-- Figures: `figures/unsteady/` and `figures/field_animation.gif`
+- Options: `--nx`, `--ny`, `--dt`, `--out` (the defaults produce the tracked file)
 
-This is the default benchmark target for Re=10 training and evaluation.
+This is the default benchmark target for Re=10.
 
 Typical benchmark usage:
 
@@ -36,9 +36,8 @@ Main settings:
 - Data: `unsteady_reference_re100_t2.mat`
 - Generator: `gen_unsteady_reference_re100.py`
 - Figure generator: `gen_figures_re100_t2.py`
-- Figures: `figures/re100_t2/` and `figures/re100_t2_animation.gif`
 
-This dataset supports the Phase 3 Re=100 stress test.
+No trained Re=100 result is included in this repository.
 
 Typical benchmark usage:
 

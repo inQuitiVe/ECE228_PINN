@@ -8,7 +8,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
-from pyDOE import lhs
+
+from sampling import lhs
 
 
 def gradients(y, x):

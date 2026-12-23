@@ -10,7 +10,7 @@
 #
 # exp-name defaults to causal_eps<EPS>. Any extra flags pass through to the python entrypoint.
 
-set -e
+set -eo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -45,7 +45,7 @@ python3 -u src/unsteady_causal.py \
     --causality-delta 0.9 \
     --lbfgs-iters 50000 --lbfgs-save-every 1000 \
     --snapshot-iters 10000,20000,30000 \
-    --save-best --device cuda \
+    --save-best \
     --mu 0.005 --tmax 0.5 --period 1.0 \
     --print-every 100 \
     "${EXTRA_ARGS[@]}" \

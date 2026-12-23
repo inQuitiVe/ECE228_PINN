@@ -3,14 +3,22 @@
 Chorin projection on collocated grid with CONSISTENT forward-divergence /
 backward-gradient pair — guarantees discrete div(u_new)=0 at every cell.
 
-Domain matches src/pinn_laminar_flow/unsteady.py exactly:
+Domain matches src/unsteady.py exactly:
   x in [0,1.1], y in [0,0.41], cylinder (0.2,0.2) r=0.05
   mu=0.005, rho=1.0, U_max=0.5, period=1.0, tmax=0.5
 """
 
-import os, time
+import argparse, os, time
 import numpy as np
 import scipy.sparse, scipy.sparse.linalg, scipy.io
+
+# ── options (the defaults produce the tracked reference) ──────────────────────
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--nx", type=int, default=220)
+parser.add_argument("--ny", type=int, default=82)
+parser.add_argument("--dt", type=float, default=0.001)
+parser.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "unsteady_reference.mat"))
+args = parser.parse_args()
 
 # ── parameters ────────────────────────────────────────────────────────────────
 MU, RHO, NU = 0.005, 1.0, 0.005
@@ -18,10 +26,10 @@ U_MAX, T_MAX, PERIOD = 0.5, 0.5, 1.0
 H = 0.41
 XC, YC, RC = 0.2, 0.2, 0.05
 
-NX, NY = 220, 82
-DX = 1.1 / NX   # 0.005
-DY = H   / NY   # 0.005
-DT = 0.001       # CFL≈0.1, viscous≈0.4
+NX, NY = args.nx, args.ny
+DX = 1.1 / NX   # 0.005 by default
+DY = H   / NY   # 0.005 by default
+DT = args.dt     # default: CFL≈0.1, viscous≈0.4
 
 N_STEPS  = int(round(T_MAX / DT))   # 500
 N_SNAP   = 51
@@ -211,7 +219,7 @@ for k in range(Nt):
     vo[:, k] = sv[k].flatten()[ff]
     po[:, k] = sp[k].flatten()[ff]
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unsteady_reference.mat")
+out = args.out
 scipy.io.savemat(out, {"x": xf[:,None], "y": yf[:,None],
                        "t": st[:,None], "u": uo, "v": vo, "p": po})
 print(f"Saved → {out}  shape x({Ns},1) t({Nt},1) u({Ns},{Nt})", flush=True)

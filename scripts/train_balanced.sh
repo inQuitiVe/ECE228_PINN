@@ -10,7 +10,7 @@
 #
 # Defaults: Re=10 (mu=0.005), Adam 10k + L-BFGS 50k evals, grad_norm balancer.
 
-set -e
+set -eo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 

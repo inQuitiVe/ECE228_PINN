@@ -2,8 +2,8 @@
 Evaluation harness for the unsteady PINN checkpoint.
 
 Usage:
-    python bench_unsteady.py \
-        --checkpoint results/experiments/vanilla/checkpoints/latest.pt \
+    python src/bench_unsteady.py \
+        --checkpoint results/experiments/vanilla/checkpoints/latest_lbfgs.pt \
         --reference  data/reference/unsteady_reference.mat \
         --output-dir results/experiments/vanilla/benchmarks/latest_lbfgs
 """
@@ -191,8 +191,9 @@ def main():
     global_l2_u = l2_global(U_pred_all, U_ref)
     global_l2_v = l2_global(V_pred_all, V_ref)
     global_l2_p = l2_global(
-        P_pred_all - P_pred_all.mean(axis=1, keepdims=True),
-        P_ref      - P_ref.mean(axis=1, keepdims=True)
+        # Fields are (points, snapshots): axis 0 removes the spatial mean of each snapshot.
+        P_pred_all - P_pred_all.mean(axis=0, keepdims=True),
+        P_ref      - P_ref.mean(axis=0, keepdims=True)
     )
     # Primary metric: developed-flow snapshots only (t >= t_developed)
     dev_mask = t_ref >= args.t_developed
