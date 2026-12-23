@@ -20,7 +20,7 @@ A neural network that learns the flow around a cylinder from the Navier-Stokes e
 
 ```mermaid
 flowchart TB
-    subgraph training [Training: equations only]
+    subgraph training [Training: no flow data]
         direction LR
         pts["Points in x, y, t"] --> net["Network"]
         net --> loss["Loss: equations +<br/>boundary + initial state"]
