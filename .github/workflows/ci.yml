@@ -34,9 +34,9 @@ jobs:
       - name: Two-stage causal training for a few iterations
         run: |
           bash scripts/train_causal.sh --causal-eps 30 --exp-name ci --adam-iters 2 \
-            --lbfgs-iters 1 --num-frames 2
+            --lbfgs-iters 1 --num-frames 2 --points 5000
           python src/unsteady_causal.py --exp-name ci_uniform --causal-eps 30 --causal-lbfgs uniform \
-            --adam-iters 0 --lbfgs-iters 1 --num-frames 2 --load-checkpoint results/checkpoints/ci/best.pt
+            --adam-iters 0 --lbfgs-iters 1 --num-frames 2 --points 5000 --load-checkpoint results/checkpoints/ci/best.pt
       - name: Regenerate the reference solution
         run: |
           python data/reference/gen_unsteady_reference.py --out /tmp/reference.mat

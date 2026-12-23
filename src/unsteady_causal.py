@@ -163,6 +163,8 @@ def build_causal_loss(model, data, binspec, eps, fixed_w=None):
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Causal training for transient mixed-form PINN")
+    parser.add_argument("--points", type=int, default=100000,
+                        help="Base collocation points; use fewer for a short trial with little memory")
     # ---- identical to unsteady.py ----
     parser.add_argument("--adam-iters", type=int, default=10000)
     parser.add_argument("--lbfgs-iters", type=int, default=50000)
@@ -524,7 +526,7 @@ def main():
     np.random.seed(1234)
 
     uv_layers = [3] + 7 * [50] + [5]
-    data = build_training_data(device=device, tmax=args.tmax, period=args.period)
+    data = build_training_data(device=device, tmax=args.tmax, period=args.period, points=args.points)
     model = PINNLaminarFlowTransient(
         uv_layers=uv_layers, lb=data["lb"], ub=data["ub"], mu=args.mu
     ).to(device)

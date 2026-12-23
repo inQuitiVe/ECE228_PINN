@@ -135,7 +135,8 @@ def gen_circle_pt(xc, yc, r, tmin, tmax, num_r, num_t):
     return xx.flatten()[:, None], yy.flatten()[:, None], tt.flatten()[:, None]
 
 
-def build_training_data(device, tmax=0.5, period=1.0):
+def build_training_data(device, tmax=0.5, period=1.0, points=100000):
+    # points: base collocation points; the refined regions scale with it
     xmax = 1.1
     lb = np.array([0.0, 0.0, 0.0], dtype=np.float32)
     ub = np.array([xmax, 0.41, tmax], dtype=np.float32)
@@ -163,10 +164,10 @@ def build_training_data(device, tmax=0.5, period=1.0):
     hole = np.concatenate((x_surf, y_surf, t_surf), axis=1)
     wall = np.concatenate((hole, wall_up, wall_lw), axis=0)
 
-    xy_c = lb + (ub - lb) * lhs(3, 100000)
-    xy_c_refine = np.array([0.0, 0.0, 0.0], dtype=np.float32) + np.array([0.4, 0.4, tmax], dtype=np.float32) * lhs(3, 15000)
-    xy_c_lw = np.array([0.0, 0.0, 0.0], dtype=np.float32) + np.array([1.1, 0.02, tmax], dtype=np.float32) * lhs(3, 3000)
-    xy_c_up = np.array([0.0, 0.39, 0.0], dtype=np.float32) + np.array([1.1, 0.02, tmax], dtype=np.float32) * lhs(3, 3000)
+    xy_c = lb + (ub - lb) * lhs(3, points)
+    xy_c_refine = np.array([0.0, 0.0, 0.0], dtype=np.float32) + np.array([0.4, 0.4, tmax], dtype=np.float32) * lhs(3, points * 15 // 100)
+    xy_c_lw = np.array([0.0, 0.0, 0.0], dtype=np.float32) + np.array([1.1, 0.02, tmax], dtype=np.float32) * lhs(3, points * 3 // 100)
+    xy_c_up = np.array([0.0, 0.39, 0.0], dtype=np.float32) + np.array([1.1, 0.02, tmax], dtype=np.float32) * lhs(3, points * 3 // 100)
     xy_c = np.concatenate((xy_c, xy_c_refine, xy_c_lw, xy_c_up), axis=0)
     xy_c = del_src_pt(xy_c, xc=0.2, yc=0.2, r=0.05)
     xy_c = np.concatenate((xy_c, wall, outb, inb[:, 0:3]), axis=0)
