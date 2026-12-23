@@ -2,8 +2,8 @@
 # Evaluate an unsteady PINN checkpoint against the Re=10 reference CFD.
 #
 # Usage:
-#   bash scripts/bench_unsteady.sh                              # vanilla experiment
-#   bash scripts/bench_unsteady.sh --exp-name vanilla           # explicit name
+#   bash scripts/bench_unsteady.sh                              # vanilla_pytorch experiment
+#   bash scripts/bench_unsteady.sh --exp-name vanilla_pytorch   # explicit name
 #   bash scripts/bench_unsteady.sh --checkpoint path/to.pt     # custom checkpoint
 #   bash scripts/bench_unsteady.sh --device cpu                 # force CPU
 #

@@ -1,6 +1,6 @@
 """Load checkpointed weights and compute relative L2 error vs Fluent.
 Usage: python3 eval_l2.py <module> <weights.pickle>
-  <module> = Steady_ref  or  Steady_adpative
+  <module> = Steady_ref  or  Steady_adaptive
 """
 import sys, numpy as np
 mod_name, wpath = sys.argv[1], sys.argv[2]

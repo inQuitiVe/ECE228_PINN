@@ -1,6 +1,6 @@
 import numpy as np
 import time
-from pyDOE2 import lhs
+from sampling import lhs
 import matplotlib
 matplotlib.use('Agg')  # headless: no display required
 import matplotlib.pyplot as plt

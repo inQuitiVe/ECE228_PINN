@@ -1,255 +1,154 @@
-# ECE228 PINN
+# Physics-Informed Neural Network for Unsteady Cylinder Flow
 
-Tracked PyTorch PINN code, reference data, experiment scripts, reports, and archived results for incompressible laminar flow around a cylinder.
+[![CI](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml)
 
-![Mixed-variable PINN reproduction versus the Chorin projection reference](assets/reproduce_vs_reference.gif)
+A neural network that learns the flow around a cylinder from the Navier-Stokes equations and the boundary and initial conditions, with no flow data in training. This project reproduces the method of Rao et al. in PyTorch, keeps its optimizer on the GPU, and tests whether learning early times first helps. The runs so far do not prove that it does.
 
-*Mixed-variable PINN reproduction compared against the Chorin projection reference CFD (`Re=10` cylinder flow, `t ∈ [0, 0.5]`s).*
+![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.gif)
 
-## Setup
+## At a glance
 
-```bash
-pip install -r requirements.txt
+| Property | Value |
+|---|---|
+| Problem | 2D incompressible flow around a cylinder, Reynolds number 10, 0 to 0.5 s |
+| Network | 7 hidden layers of 50 units, about 136,000 training points in space and time |
+| Reference | Own finite-difference flow solver, 220 × 82 grid |
+| Best of our runs | Mean error 4.64% / 18.60% / 8.89% for u / v / pressure |
+| Original authors' weights | 4.75% / 18.47% / 4.79% on the same reference |
+| GPU optimizer | 1.23× faster than SciPy, with 11% less GPU energy |
+| Check it yourself | Weights of 8 runs are included; the error table recomputes on a CPU |
+
+```mermaid
+flowchart TB
+    subgraph training [Training: no flow data]
+        direction LR
+        pts["Points in x, y, t"] --> net["Network"]
+        net --> loss["Loss: equations +<br/>boundary + initial state"]
+        loss --> adam["Adam<br/>causal runs: early times first"]
+        adam --> lbfgs["L-BFGS<br/>refines the result"]
+    end
+    subgraph evaluation [Evaluation]
+        direction LR
+        cfd["CFD reference"] --> err["Relative L2 error<br/>of u, v, pressure"]
+    end
+    training -->|trained network| evaluation
 ```
 
-Or use the tracked setup script:
+## What I did
+
+This was a team project of four. My part:
+
+| Stage | Work | Where |
+|---|---|---|
+| Reproduction | Ported the TensorFlow model to PyTorch and matched the original recipe | `src/unsteady.py`, `src/unsteady_strict_reproduce.py` |
+| Reference | Wrote the CFD solver that the models are scored against | `data/reference/` |
+| Speed | Replaced SciPy's optimizer with one that stays on the GPU, and measured both | [Optimizer speed](#optimizer-speed) |
+| Training | Added causal weights, which make the network learn early times first | `src/unsteady_causal.py` |
+| Evaluation | Error metrics, comparison of all runs, tests and CI | `src/bench_unsteady.py`, `scripts/recompute_table.py`, `tests/` |
+
+A teammate studied where to place the training points for the steady flow ([`src/steady/`](src/steady)). Two others explored network variants and a 3D extension, which are not in this repository.
+
+## Method
+
+**Network.** The input is a point (x, y, t). The outputs are a stream function ψ, the pressure and three stresses. The velocity comes from the derivatives of ψ (u = ∂ψ/∂y, v = −∂ψ/∂x), so the flow conserves mass by construction.
+
+**Loss.** The network is trained to satisfy the momentum and stress equations at the training points, together with the walls, the inlet, the outlet and the state at rest at t = 0. No CFD values are used.
+
+**Causal weights** (Wang et al.). A normal loss treats all times alike, although later flow depends on earlier flow. Time is therefore split into M = 32 bins, and the equation error of bin i is multiplied by
+
+w<sub>i</sub> = exp(−(ε/M) · Σ<sub>k&lt;i</sub> L<sub>k</sub>), where L<sub>k</sub> is the current error of bin k.
+
+A late bin counts fully only once all earlier bins are solved. A larger ε enforces this order more strictly.
+
+**Two training stages.** Adam comes first. L-BFGS, an optimizer that also uses curvature information, then refines the result. In the second stage the causal weights are either kept (*frozen*) or removed (*uniform*).
+
+## Experiments
+
+| What is tested | How | Result | Command |
+|---|---|---|---|
+| Error table | Recomputed from the stored weights | Match (also in CI) | `python3 scripts/recompute_table.py --check` |
+| Physics and losses | Zero divergence; causal loss equals the plain loss at ε = 0 | Pass | `python3 -m pytest` |
+| Training scripts | A few iterations of each on a CPU | Run | see [docs/experiments.md](docs/experiments.md) |
+| CFD reference | Regenerated with the included solver and compared | Match (also in CI) | `python3 data/reference/gen_unsteady_reference.py --out ref.mat` |
+| Grid size | All models scored again on a grid twice as fine | Same best run among ours | `results/re10/summary_fine_grid.csv` |
+
+**Not covered:**
+- The full trainings were not repeated for this README. One takes 1.6 to 4 hours on a CUDA GPU, and the best model about 7 hours in two stages.
+- The runs differ in Adam steps, learning rate and length, and the training points were not seeded. The table therefore compares runs, not methods.
+- A Reynolds number 100 setup is included, but has no trained result.
+
+## Results
+
+Errors are relative L2 errors against the CFD reference, averaged over the 41 snapshots from 0.1 s on. The flow starts from rest, so earlier relative errors are not meaningful.
+
+### Insights
+
+1. **The benefit of causal weights is not proven.** The best causal model beats the longest baseline by 0.5 / 2.0 / 0.2 percentage points (u / v / pressure). It also had about 10,000 more Adam steps and a different learning rate, and two runs of one recipe already differ by 0.5 / 0.7 / 2.6 points. A fair test needs equal settings and several seeds.
+2. **Keeping or removing the causal weights in the second stage makes no difference at equal length.** After 54,200 L-BFGS evaluations, the frozen and uniform losses were almost equal (2.32 and 2.26 × 10⁻⁴ for ε = 30). The uniform run then continued to 1.53 × 10⁻⁴. The frozen run, when restarted, stopped after 1,085 more evaluations. The cause was not tested.
+3. **Average errors hide when the model fails.** For the best model, the pressure error is 44% in the last three snapshots and 6.1% on average before them. The authors' weights reach only 13% there.
+4. **The v error is not specific to our training.** The authors' own weights have an 18.47% v error on the same reference, and a finer reference grid changes it by less than 1 point. Other approximations in the reference were not tested.
+
+### Error of each run
+
+| Run | Adam steps | L-BFGS evaluations | Mean error u / v / p (%) |
+|---|---|---|---|
+| Authors' weights, `rao_original` | – | – | 4.75 / 18.47 / 4.79 |
+| Original recipe with SciPy, `reproduce` | 5,000 | 63,264 | 5.30 / 19.86 / 10.79 |
+| GPU optimizer, `gpu_resident` | 10,000 | 52,576 | 5.94 / 22.23 / 10.31 |
+| Same recipe, second run, `fixed_beta_50k` | 10,000 | 50,000 | 6.48 / 22.90 / 12.92 |
+| Same recipe, longer, `gpu_resident_75k` | 10,000 | 75,038 | 5.15 / 20.61 / 9.09 |
+| Causal ε = 30, frozen, `causal_eps30_frozen` | 20,000 | 54,429 | 5.22 / 20.38 / 11.03 |
+| **Causal ε = 30, uniform**, `causal_eps30_uniform` | 19,889 | 69,521 | **4.64 / 18.60 / 8.89** |
+| Causal ε = 50, frozen, `causal_eps50_frozen` | 20,000 | 54,333 | 5.34 / 19.86 / 10.10 |
+| Causal ε = 50, uniform, `causal_eps50_uniform` | 20,000 | 66,498 | 4.96 / 19.21 / 9.70 |
+
+*L-BFGS evaluations* count how often the loss was computed in the second stage.
+
+The best model at 0.4 s:
+
+![Best model, reference and their difference at 0.4 s](assets/best_model_fields.png)
+
+### Optimizer speed
+
+SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradients between CPU and GPU. PyTorch's version keeps them on the GPU. Each ran 1,000 loss evaluations of the same model once.
+
+| | SciPy | PyTorch on GPU | Change |
+|---|---|---|---|
+| Time | 204.1 s | 166.4 s | 1.23× faster |
+| GPU energy | 59.8 kJ | 53.2 kJ | 11% lower |
+| GPU utilization | 68% | 81% | +13 points |
+
+### What did not work
+
+Automatic balancing of the loss terms (GradNorm) made training worse. Our first version, which differs from the published formula, reached 21.7% / 57.9% / 29.2% with the same number of steps as fixed weights (6.48% / 22.90% / 12.92%). The published formula without a weight limit, trained with Adam only, fell to almost no flow. Details are in [docs/experiments.md](docs/experiments.md#loss-balancing).
+
+## Run it
+
+Python 3.10 or later. The checks need no GPU:
 
 ```bash
-bash scripts/setup_env.sh
+git clone https://github.com/inQuitiVe/ECE228_PINN.git
+cd ECE228_PINN
+python3 -m pip install -r requirements.txt pytest
+python3 -m pytest
+python3 scripts/recompute_table.py --check
 ```
 
-Use `--device auto`, `--device cpu`, `--device cuda`, or `--device mps` on scripts that forward device selection to Python. Training is GPU-intensive; a CUDA (or Apple MPS) device is strongly recommended.
+The commands for the best model and all other runs are in [docs/experiments.md](docs/experiments.md).
 
-## Reproducing the Report Results
-
-All experiments are at `Re=10` (`mu=0.005`, `tmax=0.5`s, pulsatile inlet `period=1.0`s) and are scored against the Chorin projection reference `data/reference/unsteady_reference.mat`. The shared network is a 7×50 `tanh` MLP (Xavier-normal init) over `100k` Latin-hypercube collocation points (+`15k` wake / `3k`+`3k` wall refinement). Metrics are reported as post-initial-transient mean relative L2 over snapshots with `t ≥ 0.1`s.
-
-Each track below trains, then benchmarks. The expected mean L2 (`u/v/p`, %) is the value reported in the paper; it is a sanity target, not a guarantee (seed / hardware differences apply).
-
-### 1. `reproduce` — SciPy L-BFGS-B baseline
-
-Paper-faithful strict reproduction (TF-style init, Adam 5k → SciPy L-BFGS-B). Maps to the **reproduce** row of Tables 1 and 3 (≈ `5.30 / 19.86 / 10.79`).
-
-```bash
-python3 src/unsteady_strict_reproduce.py \
-    --exp-name strict_reproduce_scipy \
-    --lbfgs-backend scipy \
-    --save-best --device cuda
-
-bash scripts/bench_unsteady.sh --exp-name strict_reproduce_scipy --device cuda
+```
+src/             models, trainers and benchmark
+src/steady/      teammate's steady-flow study (TensorFlow 2)
+scripts/         training, benchmark and table scripts
+data/reference/  CFD solver and reference data
+results/re10/    weights and errors of each run in the table
+results/         training logs and the other experiments
+tests/, docs/    tests and experiment notes
 ```
 
-Outputs land in `results/phase1_reproduction/strict_reproduce_scipy/`.
+## Credits
 
-### 2. `gpu-resident` — GPU-resident `torch.optim.LBFGS`
+Team project for ECE 228 at UC San Diego, 2026.
 
-L-BFGS loop kept entirely on the GPU. Maps to the **GPU-resident** row of Tables 1 and 3 (≈ `5.94 / 22.23 / 10.31`).
-
-```bash
-bash scripts/train_unsteady.sh --exp-name vanilla_pytorch --device cuda
-bash scripts/bench_unsteady.sh --exp-name vanilla_pytorch --device cuda
-```
-
-Outputs land in `results/phase1_reproduction/vanilla_pytorch/`.
-
-The controlled backend benchmark (Table 2, `1.23×` speedup) toggles only the optimizer backend on the *same* code via the `--lbfgs-backend {scipy,torch}` flag of `src/unsteady_strict_reproduce.py`.
-
-### 3. `causal` — causality-weighted Adam pretraining (all ε)
-
-Adam pretraining with temporal-causality weighting (`M=32` bins, `lr=1e-3`), then an L-BFGS polish. `--causal-lbfgs frozen` keeps the causal weights during L-BFGS; `--causal-lbfgs uniform` reverts to the unweighted physical loss. Maps to the causal block of Table 3 and Figures 1/3. Best config: `ε=30, uniform` (≈ `4.64 / 18.60 / 8.89`).
-
-```bash
-# Frozen-weight L-BFGS polish (script default) for the full epsilon sweep
-for EPS in 10 30 50 100; do
-  bash scripts/train_causal.sh --causal-eps $EPS --adam-iters 20000 \
-      --exp-name causal_eps${EPS} --device cuda
-done
-
-# Unweighted ("uniform") L-BFGS polish for the reported configs
-for EPS in 30 50; do
-  bash scripts/train_causal.sh --causal-eps $EPS --adam-iters 20000 --causal-lbfgs uniform \
-      --exp-name causal_eps${EPS}_uniform --device cuda
-done
-
-# Benchmark a causal run (these write to results/checkpoints/<exp>/ and results/logs/<exp>/)
-python3 src/bench_unsteady.py --exp-name causal_eps30_uniform \
-    --checkpoint results/checkpoints/causal_eps30_uniform/latest_lbfgs.pt \
-    --reference data/reference/unsteady_reference.mat \
-    --tmax 0.5 --t-developed 0.1
-```
-
-The paper's `ε=30/50` figures used `--adam-iters 20000` and resumed the L-BFGS polish from the Adam-best checkpoint (see the `causal_eps*_adam20k` / `causal_eps*_uniform_from_adambest` logs).
-
-### 4. `4a` — loss-balancing (Phase 4A, negative result)
-
-Pluggable loss balancers compared against the fixed-β baseline. Reported in §4.3 as a **negative result**: no balancer improved field L2, and some collapsed toward a trivial near-zero-flow solution.
-
-```bash
-bash scripts/train_balanced.sh --balancer none             --exp-name none             --device cuda
-bash scripts/train_balanced.sh --balancer grad_norm        --exp-name grad_norm        --device cuda
-bash scripts/train_balanced.sh --balancer strict_grad_norm --exp-name strict_grad_norm --device cuda
-
-bash scripts/bench_balanced.sh --exp-name grad_norm --device cuda
-```
-
-Outputs land in `results/phase4a_loss_balancing/<exp_name>/`.
-
-## Steady-Flow Adaptive Sampling (TF2 side study)
-
-A separate TensorFlow 2 line of work on the **steady** mixed-form PINN (flow past
-a cylinder), studying **residual-based adaptive collocation sampling** against a
-fixed-collocation baseline. It is isolated from the PyTorch unsteady code under
-[`src/steady/`](src/steady) (see [`src/steady/README.md`](src/steady/README.md)).
-
-The adaptive sampler periodically resamples collocation points toward high-PDE-residual
-regions. All three of its knobs are swept one-at-a-time off a baseline
-(`nseed=5`, `acceptq=0.95`, `nexplore=1000`) in a single combined experiment:
-
-| Parameter (env var) | Meaning | Swept values |
-|---------------------|---------|--------------|
-| `SWEEP_NSEED` | neighbors explored per accepted seed | 1, 2, **5**, 10 |
-| `SWEEP_ACCEPTQ` | residual quantile above which points are accepted | 0.90, **0.95**, 0.97, 0.99 |
-| `SWEEP_NEXPLORE` | global exploration points per resample | 500, **1000**, 2000, 5000, 10000 |
-
-```bash
-# Reference data: symlink the tracked Fluent steady solution into the CWD
-ln -s results/reference/pinn_laminar_flow_original/fluent_reference FluentReferenceMu002
-
-# Run the full sweep (all variants in parallel on one GPU), then plot
-bash scripts/sweep_parallel.sh
-python3 scripts/plot_sweep.py        # final loss + L2 error vs each parameter
-python3 scripts/plot_loss_curve.py   # adaptive vs fixed collocation loss history
-```
-
-Lightweight evidence (per-variant CSVs, `summary.csv`, run logs) is tracked under
-`results/experiments/steady_adaptive_sweep/`; heavy loss/weight pickles and the
-generated figures stay untracked and are regenerated by the plot scripts above.
-
-## Tracked Entry Points
-
-### Training
-
-- `scripts/setup_env.sh`
-  - Installs tracked Python dependencies and creates the `pyDOE` shim expected by the code.
-
-- `scripts/train_unsteady.sh`
-  - Re=10 vanilla baseline training.
-  - Writes to `results/phase1_reproduction/<exp_name>/`.
-
-```bash
-bash scripts/train_unsteady.sh --device cuda
-```
-
-- `scripts/resume_unsteady.sh`
-  - Resumes the Re=10 vanilla baseline from `latest_lbfgs.pt`.
-
-```bash
-bash scripts/resume_unsteady.sh --device cuda
-```
-
-- `scripts/train_balanced.sh`
-  - Re=10 loss-balancer training with `none`, `grad_norm`, or `strict_grad_norm`.
-  - Writes to `results/phase4a_loss_balancing/<exp_name>/`.
-
-```bash
-bash scripts/train_balanced.sh --balancer strict_grad_norm --exp-name strict_grad_norm_test --device cuda
-```
-
-- `scripts/train_causal.sh`
-  - Re=10 causality-weighted Adam pretraining + L-BFGS polish (`--causal-eps`, `--causal-lbfgs {frozen,uniform}`).
-  - Writes to `results/checkpoints/<exp_name>/` and `results/logs/<exp_name>/`.
-
-```bash
-bash scripts/train_causal.sh --causal-eps 30 --causal-lbfgs uniform --device cuda
-```
-
-- `scripts/train_re100_vanilla.sh`
-  - Re=100 stress-test baseline.
-  - Writes to `results/phase3_re100_stress/<exp_name>/`.
-
-```bash
-bash scripts/train_re100_vanilla.sh --device cuda
-```
-
-### Evaluation
-
-- `scripts/bench_unsteady.sh`
-  - Evaluates a Re=10 checkpoint against `data/reference/unsteady_reference.mat`.
-
-```bash
-bash scripts/bench_unsteady.sh --device cuda
-```
-
-- `scripts/bench_balanced.sh`
-  - Evaluates a Phase 4A loss-balancer run against the Re=10 reference.
-
-```bash
-bash scripts/bench_balanced.sh --exp-name strict_grad_norm_test --device cuda
-```
-
-- `scripts/bench_re100.sh`
-  - Evaluates a Re=100 checkpoint against `data/reference/unsteady_reference_re100_t2.mat`.
-
-```bash
-bash scripts/bench_re100.sh --device cuda
-```
-
-## Tracked Source Files
-
-- `src/unsteady.py`
-  - Main Re=10/Re=100 transient mixed-form PINN trainer.
-- `src/unsteady_strict_reproduce.py`
-  - Strict reproduction trainer with SciPy-style reproduction choices.
-- `src/unsteady_balanced.py`
-  - Loss-balancer trainer using `src/loss_balancers.py`.
-- `src/loss_balancers.py`
-  - `NoneBalancer`, `GradNormBalancer`, and `StrictGradNormBalancer`.
-- `src/bench_unsteady.py`
-  - Shared benchmark harness for Re=10 and Re=100 checkpoints.
-- `src/steady/`
-  - TF2 steady-flow PINN study: `Steady_adpative.py` (adaptive collocation sampling),
-    `Steady_ref.py` / `steady_org.py` (fixed-collocation baselines),
-    `Steady_loss_anneal.py` (loss annealing), and `eval_l2.py` (relative L2 vs Fluent).
-- `scripts/sweep_driver.sh`, `scripts/sweep_parallel.sh`, `scripts/sweep_run.sh`
-  - Adaptive-sampling parameter-sweep drivers for `Steady_adpative.py`.
-- `scripts/plot_sweep.py`, `scripts/plot_loss_curve.py`
-  - Figure scripts for the adaptive-sampling sweep.
-
-## Tracked Data
-
-- `data/reference/unsteady_reference.mat`
-  - Re=10 CFD reference data.
-- `data/reference/unsteady_reference_re100_t2.mat`
-  - Re=100 CFD reference data.
-- `data/reference/figures/`
-  - Tracked reference animations and frame exports.
-- `data/reference/*.py`
-  - Scripts used to generate reference datasets and figures.
-
-See `data/reference/README.md` for dataset details.
-
-## Tracked Results
-
-Results are phase-scoped under `results/`:
-
-- `results/phase1_reproduction/`
-  - Vanilla and strict reproduction baselines.
-- `results/phase3_re100_reference/`
-  - Re=100 reference-generation logs.
-- `results/phase4a_loss_balancing/`
-  - Fixed-beta, GradNorm, strict GradNorm, and smoke-test artifacts.
-- `results/reference/`
-  - Copied papers, reference reports, and original-paper artifacts from `ref/`.
-- `results/experiments/steady_adaptive_sweep/`
-  - Adaptive-sampling sweep evidence: per-variant CSVs and `summary.csv` under
-    `benchmarks/`, plus `adaptive`/`fixed` run logs under `logs/`.
-
-See `results/README.md` for the directory convention.
-
-## Notes
-
-- `docs/` is local-only working documentation and is not tracked in git.
-
-- `ref/`, `remote_gpu_pull/`, `tmp/`, and other untracked local working directories are not part of this README.
-- For new ad hoc experiments, prefer `results/experiments/<exp_name>/` unless the run belongs to a named phase.
-# Physics-Informed-Neural-Network-optimization
+- The method, the original code and the weights and Fluent data in `results/reference/` are from C. Rao, H. Sun and Y. Liu, [*Physics-informed deep learning for incompressible laminar flows*](https://arxiv.org/abs/2002.10558), and their repository [PINN-laminar-flow](https://github.com/Raocp/PINN-laminar-flow).
+- Causal weights are from S. Wang, S. Sankaran and P. Perdikaris, [*Respecting causality for training physics-informed neural networks*](https://arxiv.org/abs/2203.07404).
