@@ -1,0 +1,3 @@
+# Extra dependency of the TensorFlow 2 steady-flow study in src/steady/
+-r requirements.txt
+tensorflow>=2.16

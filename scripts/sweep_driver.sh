@@ -1,11 +1,14 @@
 #!/bin/bash
-# Sequential parameter sweep driver for Steady_adpative.py
+# Sequential parameter sweep driver for Steady_adaptive.py
 # One-parameter-at-a-time off the baseline (nseed=5, acceptq=0.95, nexplore=1000).
 # Each variant runs in its own subdir; final loss + L2 errors collected to summary.csv.
 set -u
 
-BASE=/root/sweep
-REF=$BASE/FluentReferenceMu002/FluentSol.mat
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="${SWEEP_DIR:-$ROOT/results/experiments/steady_adaptive_sweep/runs}"
+REF="$ROOT/results/reference/pinn_laminar_flow_original/fluent_reference/FluentSol.mat"
+export PYTHONPATH="$ROOT/src:$ROOT/src/steady"
+mkdir -p "$BASE"
 SUMMARY=$BASE/summary.csv
 export TF_FORCE_GPU_ALLOW_GROWTH=true
 export SWEEP_LBFGS_MAXITER=4000   # capped L-BFGS budget so the 10-run sweep finishes
@@ -17,10 +20,9 @@ run_variant () {
   d=$BASE/$name
   mkdir -p "$d/FluentReferenceMu002"
   ln -sf "$REF" "$d/FluentReferenceMu002/FluentSol.mat"
-  cp "$BASE/Steady_adpative.py" "$d/"
   echo "[$(date +%H:%M:%S)] START $name (nseed=$nseed acceptq=$acceptq nexplore=$nexplore)"
   ( cd "$d" && SWEEP_NSEED=$nseed SWEEP_ACCEPTQ=$acceptq SWEEP_NEXPLORE=$nexplore \
-      python3 -u Steady_adpative.py > "$d/run.log" 2>&1 )
+      python3 -u "$ROOT/src/steady/Steady_adaptive.py" > "$d/run.log" 2>&1 )
   loss=$(grep "Loss after  L-BFGS" "$d/run.log" | tail -1 | awk '{print $NF}')
   eu=$(grep -E "^ +u +:" "$d/run.log" | tail -1 | awk '{print $3}')
   ev=$(grep -E "^ +v +:" "$d/run.log" | tail -1 | awk '{print $3}')

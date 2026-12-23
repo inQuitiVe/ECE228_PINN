@@ -3,8 +3,11 @@
 # in parallel, each writing its own result.csv on completion.
 # Usage: bash sweep_run.sh nseed_1 nseed_2 acceptq_090 ...
 set -u
-BASE=/root/sweep
-REF=$BASE/FluentReferenceMu002/FluentSol.mat
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="${SWEEP_DIR:-$ROOT/results/experiments/steady_adaptive_sweep/runs}"
+REF="$ROOT/results/reference/pinn_laminar_flow_original/fluent_reference/FluentSol.mat"
+export PYTHONPATH="$ROOT/src:$ROOT/src/steady"
+mkdir -p "$BASE"
 export TF_FORCE_GPU_ALLOW_GROWTH=true
 export SWEEP_LBFGS_MAXITER=${SWEEP_LBFGS_MAXITER:-1500}
 
@@ -30,9 +33,8 @@ run_variant () {
   d=$BASE/$name
   mkdir -p "$d/FluentReferenceMu002"
   ln -sf "$REF" "$d/FluentReferenceMu002/FluentSol.mat"
-  cp "$BASE/Steady_adpative.py" "$d/"
   ( cd "$d" && SWEEP_NSEED=$nseed SWEEP_ACCEPTQ=$acceptq SWEEP_NEXPLORE=$nexplore \
-      python3 -u Steady_adpative.py > "$d/run.log" 2>&1
+      python3 -u "$ROOT/src/steady/Steady_adaptive.py" > "$d/run.log" 2>&1
     loss=$(grep "Loss after  L-BFGS" "$d/run.log" | tail -1 | awk '{print $NF}')
     eu=$(grep -E "^ +u +:" "$d/run.log" | tail -1 | awk '{print $3}')
     ev=$(grep -E "^ +v +:" "$d/run.log" | tail -1 | awk '{print $3}')

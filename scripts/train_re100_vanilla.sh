@@ -7,7 +7,7 @@
 #   bash scripts/train_re100_vanilla.sh --device cuda      # force CUDA
 #   bash scripts/train_re100_vanilla.sh --exp-name re100_vanilla
 
-set -e
+set -eo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 

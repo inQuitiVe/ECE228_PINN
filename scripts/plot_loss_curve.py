@@ -8,8 +8,15 @@ import matplotlib.pyplot as plt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXP = os.path.join(ROOT, 'results', 'experiments', 'steady_adaptive_sweep')
 # Heavy loss pickles are not tracked; place the run outputs here to regenerate the figure.
-A = pickle.load(open(os.path.join(EXP, 'logs', 'adaptive_loss.pickle'), 'rb'))
-F = pickle.load(open(os.path.join(EXP, 'logs', 'fixed_loss.pickle'), 'rb'))
+def load(name):
+    path = os.path.join(EXP, 'logs', name)
+    if not os.path.exists(path):
+        raise SystemExit(f'{path} not found: copy the loss_history.pickle of a run there first')
+    with open(path, 'rb') as f:
+        return pickle.load(f)
+
+A = load('adaptive_loss.pickle')
+F = load('fixed_loss.pickle')
 la = [float(x) for x in A['loss']]; na = A.get('n_adam')
 lf = [float(x) for x in F['loss']]; nf = F.get('n_adam')
 

@@ -10,7 +10,7 @@
 # in scipy L-BFGS-B (same unit), so --lbfgs-iters 100000 is paper-faithful.
 #
 # Usage:
-#   bash scripts/train_unsteady.sh                         # vanilla experiment
+#   bash scripts/train_unsteady.sh                         # vanilla_pytorch experiment
 #   bash scripts/train_unsteady.sh --exp-name my_run       # custom name
 #   bash scripts/train_unsteady.sh --device cuda           # force CUDA
 #
@@ -19,7 +19,7 @@
 #   results/phase1_reproduction/<exp_name>/logs/
 #   results/phase1_reproduction/<exp_name>/figures/
 
-set -e
+set -eo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 

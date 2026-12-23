@@ -20,18 +20,18 @@ __pycache__/
 /.cursor/
 /ref/
 /.codegraph/
-/.codegrapg/
-/docs/
 /CLAUDE.md
 
 # --- Track only lightweight evidence under results/ (logs / CSVs / *_history pickles) ---
 # Heavy artifacts (checkpoints, plots, animations, papers) stay untracked.
 results/**/*.pt
+!results/re10/*/model.pt
 results/**/*.png
 results/**/*.gif
 results/**/*.pdf
 # Heavy steady-sweep run pickles (loss/weight history) — regenerate locally
 results/experiments/steady_adaptive_sweep/**/*.pickle
+/results/experiments/steady_adaptive_sweep/runs/
 *.pid
 # Reference media under data/ is not tracked (keep .mat / .py only)
 data/**/*.png
@@ -43,6 +43,7 @@ data/**/*.gif
 
 # Superseded by final_report/, and agent tooling (mirrors ignored CLAUDE.md)
 /report/
+/final_report/
 /AGENT.md
 
 # Extra human-obstacle reference data — large; regenerate via the gen_*.py generators
@@ -52,9 +53,3 @@ data/reference/unsteady_reference_human_rot90left_re100.mat
 # Stray local artifacts
 /Screenshot*.png
 **/logs/pid
-
-# Report figures: track only the three referenced by final.tex
-final_report/figures/*.png
-!final_report/figures/causal_weight_curve_both.png
-!final_report/figures/field_comparison_eps30_uniform_t0p50.png
-!final_report/figures/loss_curves.png

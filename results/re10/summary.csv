@@ -1,0 +1,10 @@
+run,adam_iters,adam_lr,adam_scheduler,lbfgs_backend,lbfgs_evals,training_loss,mean_u,mean_v,mean_p,global_u,global_v,global_p
+rao_original,,,,,,,4.754,18.473,4.793,4.188,14.380,4.388
+reproduce,5000,0.0005,none,scipy,63264,2.102e-04,5.297,19.862,10.788,4.466,14.751,10.063
+gpu_resident,10000,0.0005,none,torch,52576,2.989e-04,5.936,22.233,10.307,4.755,16.437,9.562
+fixed_beta_50k,10000,0.0005,none,torch,50000,3.104e-04,6.482,22.905,12.924,5.073,17.555,12.039
+gpu_resident_75k,10000,0.0005,none,torch,75038,1.628e-04,5.147,20.611,9.091,4.243,14.833,8.547
+causal_eps30_frozen,20000,0.001,plateau,torch,54429,2.308e-04,5.222,20.377,11.033,4.363,15.019,10.333
+causal_eps30_uniform,19889,0.001,plateau,torch,69521,1.532e-04,4.637,18.598,8.892,3.929,13.280,8.366
+causal_eps50_frozen,20000,0.001,plateau,torch,54333,2.144e-04,5.340,19.859,10.102,4.471,15.053,9.409
+causal_eps50_uniform,20000,0.001,plateau,torch,66498,1.535e-04,4.958,19.210,9.696,4.136,13.927,9.058
