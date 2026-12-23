@@ -4,7 +4,7 @@ Commands, settings and data sources behind the [README](../README.md). Run all c
 
 ## Commands
 
-Full trainings took 1.6 to 4 hours each on a CUDA GPU. The best model needs both stages below, about 7 hours. `--device cpu` works for a short trial. Add `--adam-iters 2 --lbfgs-iters 1 --num-frames 2` to run only a few iterations.
+Full trainings took 1.6 to 4 hours each on a CUDA GPU. The best model needs both stages below, about 7 hours. `--device cpu` works for a short trial. Add `--adam-iters 2 --lbfgs-iters 1 --num-frames 2` to run only a few iterations. All training points need about 10 GB of memory. The causal trainer accepts `--points 5000` for a trial with about 2 GB.
 
 | Run in the table | Command |
 |---|---|
