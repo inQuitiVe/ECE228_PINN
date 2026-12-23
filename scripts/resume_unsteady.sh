@@ -2,12 +2,12 @@
 # Resume unsteady L-BFGS training from an experiment's latest_lbfgs.pt checkpoint.
 #
 # Usage:
-#   bash scripts/resume_unsteady.sh                              # vanilla, default 50k more evals
-#   bash scripts/resume_unsteady.sh --exp-name vanilla           # explicit experiment name
+#   bash scripts/resume_unsteady.sh                              # vanilla_pytorch, default 50k more evals
+#   bash scripts/resume_unsteady.sh --exp-name vanilla_pytorch   # explicit experiment name
 #   bash scripts/resume_unsteady.sh --lbfgs-iters 30000         # custom budget
 #   bash scripts/resume_unsteady.sh --device cuda                # force CUDA
 
-set -e
+set -eo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
