@@ -182,10 +182,11 @@ class PINN_laminar_flow:
                 s12  = out[:, 4:5]
             u   =  tape1.gradient(psi, y)
             v   = -tape1.gradient(psi, x)
-            u_x = tape1.gradient(u, x)
-            u_y = tape1.gradient(u, y)
-            v_x = tape1.gradient(v, x)
-            v_y = tape1.gradient(v, y)
+            # u and v come from tape1 inside tape2, so only tape2 can differentiate them
+            u_x = tape2.gradient(u, x)
+            u_y = tape2.gradient(u, y)
+            v_x = tape2.gradient(v, x)
+            v_y = tape2.gradient(v, y)
             del tape1
 
         s11_x = tape2.gradient(s11, x)
