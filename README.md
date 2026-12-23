@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml)
 
-A neural network that learns the flow around a cylinder from the Navier-Stokes equations alone, with no flow data in training. This project reproduces the method of Rao et al. in PyTorch, makes its training run on the GPU, and tests whether learning early times first helps.
+A neural network that learns the flow around a cylinder from the Navier-Stokes equations and the boundary and initial conditions, with no flow data in training. This project reproduces the method of Rao et al. in PyTorch, keeps its optimizer on the GPU, and tests whether learning early times first helps. The runs so far do not prove that it does.
 
 ![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.gif)
 
@@ -12,8 +12,9 @@ A neural network that learns the flow around a cylinder from the Navier-Stokes e
 |---|---|
 | Problem | 2D incompressible flow around a cylinder, Reynolds number 10, 0 to 0.5 s |
 | Network | 7 hidden layers of 50 units, about 136,000 training points in space and time |
-| Reference | Own finite-difference solver (Chorin projection), 220 × 82 grid |
-| Best model | Mean error 4.64% / 18.60% / 8.89% for u / v / pressure |
+| Reference | Own finite-difference flow solver, 220 × 82 grid |
+| Best of our runs | Mean error 4.64% / 18.60% / 8.89% for u / v / pressure |
+| Original authors' weights | 4.75% / 18.47% / 4.79% on the same reference |
 | GPU optimizer | 1.23× faster than SciPy, with 11% less GPU energy |
 | Check it yourself | Weights of 8 runs are included; the error table recomputes on a CPU |
 
@@ -23,8 +24,8 @@ flowchart TB
         direction LR
         pts["Points in x, y, t"] --> net["Network"]
         net --> loss["Loss: equations +<br/>boundary + initial state"]
-        loss --> adam["Adam<br/>early times first"]
-        adam --> lbfgs["L-BFGS on GPU<br/>all times equal"]
+        loss --> adam["Adam<br/>causal runs: early times first"]
+        adam --> lbfgs["L-BFGS<br/>refines the result"]
     end
     subgraph evaluation [Evaluation]
         direction LR
@@ -59,20 +60,20 @@ w<sub>i</sub> = exp(−(ε/M) · Σ<sub>k&lt;i</sub> L<sub>k</sub>), where L<sub
 
 A late bin counts fully only once all earlier bins are solved. A larger ε enforces this order more strictly.
 
-**Two training stages.** Adam comes first, then L-BFGS, which converges further. In the second stage the causal weights are either kept (*frozen*) or removed (*uniform*).
+**Two training stages.** Adam comes first. L-BFGS, an optimizer that also uses curvature information, then refines the result. In the second stage the causal weights are either kept (*frozen*) or removed (*uniform*).
 
 ## Experiments
 
 | What is tested | How | Result | Command |
 |---|---|---|---|
-| Error table | Recomputed from the stored weights | Match | `python3 scripts/recompute_table.py --check` |
+| Error table | Recomputed from the stored weights | Match (also in CI) | `python3 scripts/recompute_table.py --check` |
 | Physics and losses | Zero divergence; causal loss equals the plain loss at ε = 0 | Pass | `python3 -m pytest` |
 | Training scripts | A few iterations of each on a CPU | Run | see [docs/experiments.md](docs/experiments.md) |
-| CFD reference | Regenerated with the included solver | Match | `python3 data/reference/gen_unsteady_reference.py --out ref.mat` |
-| Grid size | All models scored again on a grid twice as fine | Same best model | `results/re10/summary_fine_grid.csv` |
+| CFD reference | Regenerated with the included solver and compared | Match (also in CI) | `python3 data/reference/gen_unsteady_reference.py --out ref.mat` |
+| Grid size | All models scored again on a grid twice as fine | Same best run among ours | `results/re10/summary_fine_grid.csv` |
 
 **Not covered:**
-- The full trainings were not repeated for this README. One takes 3 to 4 hours on a CUDA GPU.
+- The full trainings were not repeated for this README. One takes 1.6 to 4 hours on a CUDA GPU, and the best model about 7 hours in two stages.
 - The runs differ in Adam steps, learning rate and length, and the training points were not seeded. The table therefore compares runs, not methods.
 - A Reynolds number 100 setup is included, but has no trained result.
 
@@ -82,10 +83,10 @@ Errors are relative L2 errors against the CFD reference, averaged over the 41 sn
 
 ### Insights
 
-1. **Training length explains most of the gaps between runs.** Removing the causal weights in the second stage (*uniform*) seems to help, but the *frozen* runs stopped at their limit of 50,000 L-BFGS iterations. After 54,200 evaluations, both had almost the same loss: 2.32 and 2.26 × 10⁻⁴ for ε = 30, and 2.15 and 2.16 × 10⁻⁴ for ε = 50. The uniform runs then continued for at least 12,000 more.
-2. **The benefit of causal weights is not proven.** The best causal model beats the longest baseline by 0.5 / 2.0 / 0.2 points, but it also had about 10,000 more Adam steps. Two runs of one recipe already differ by 0.5 / 0.7 / 2.6 points. A fair test would repeat both with equal steps and several seeds.
-3. **Average errors hide when the model fails.** For the best model, the v error falls from 32% in the first ten snapshots to 11% after 0.4 s. Pressure does the opposite: the last three snapshots have a 44% error, and without them the mean is 5.6%.
-4. **The v error is not specific to our training.** The original authors' own weights have an 18.47% v error on the same reference, and a finer grid changes it by less than 1 point. Their pressure is better than ours, at 4.79%.
+1. **The benefit of causal weights is not proven.** The best causal model beats the longest baseline by 0.5 / 2.0 / 0.2 percentage points (u / v / pressure). It also had about 10,000 more Adam steps and a different learning rate, and two runs of one recipe already differ by 0.5 / 0.7 / 2.6 points. A fair test needs equal settings and several seeds.
+2. **Keeping or removing the causal weights in the second stage makes no difference at equal length.** After 54,200 L-BFGS evaluations, the frozen and uniform losses were almost equal (2.32 and 2.26 × 10⁻⁴ for ε = 30). The uniform run then continued to 1.53 × 10⁻⁴. The frozen run, when restarted, stopped after 1,085 more evaluations. The cause was not tested.
+3. **Average errors hide when the model fails.** For the best model, the pressure error is 44% in the last three snapshots and 6.1% on average before them. The authors' weights reach only 13% there.
+4. **The v error is not specific to our training.** The authors' own weights have an 18.47% v error on the same reference, and a finer reference grid changes it by less than 1 point. Other approximations in the reference were not tested.
 
 ### Error of each run
 
@@ -109,7 +110,7 @@ The best model at 0.4 s:
 
 ### Optimizer speed
 
-SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradients between CPU and GPU. PyTorch's version keeps them on the GPU. Both ran 1,000 loss evaluations of the same model.
+SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradients between CPU and GPU. PyTorch's version keeps them on the GPU. Each ran 1,000 loss evaluations of the same model once.
 
 | | SciPy | PyTorch on GPU | Change |
 |---|---|---|---|
@@ -119,7 +120,7 @@ SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradient
 
 ### What did not work
 
-Automatic balancing of the loss terms (GradNorm) made training worse. With the same number of steps, one variant reached 21.7% / 57.9% / 29.2%, and a stricter one fell to a flow close to zero. Details are in [docs/experiments.md](docs/experiments.md#loss-balancing).
+Automatic balancing of the loss terms (GradNorm) made training worse. Our first version, which differs from the published formula, reached 21.7% / 57.9% / 29.2% with the same number of steps as fixed weights (6.48% / 22.90% / 12.92%). The published formula without a weight limit, trained with Adam only, fell to almost no flow. Details are in [docs/experiments.md](docs/experiments.md#loss-balancing).
 
 ## Run it
 
