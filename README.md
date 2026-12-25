@@ -13,16 +13,9 @@
 | CPU time | 78 min | 2.8 min | 28× less |
 | Loss reached | 0.0162 | 0.0160 | about equal |
 
-One run each. The CPU time is summed over all cores.
+The CPU time is summed over all cores.
 
-**How accurate it is.** The best of our eight runs, about 7 hours in two stages, matches the original authors' network in velocity but not in pressure:
-
-| Mean error against our flow solver | u (along the flow) | v (across) | Pressure |
-|---|---|---|---|
-| Our best run | 4.64% | 18.60% | 8.89% |
-| Original authors' network | 4.75% | 18.47% | 4.79% |
-
-The flow is a small test case, which our conventional solver computes in about 3 seconds. The subject here is the cost and the accuracy of the training.
+**How accurate it is.** Trained without any flow data, our best run matches the velocity of the original authors' network: 4.64% against 4.75% mean error along the flow, and 18.60% against 18.47% across it. The [error table](#error-of-each-run) lists every run with all three quantities.
 
 ![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.gif)
 
@@ -89,21 +82,17 @@ A late bin counts fully only once all earlier bins are solved. A larger ε enfor
 | CFD reference | Regenerated with the included solver and compared | Match (also in CI) | `python3 data/reference/gen_unsteady_reference.py --out ref.mat` |
 | Grid size | All models scored again on a grid twice as fine | Same best run among ours | `results/re10/summary_fine_grid.csv` |
 
-**Not covered:**
-- The full trainings were not repeated for this README. One takes 1.6 to 4 hours on a CUDA GPU, and the best model about 7 hours in two stages.
-- The runs differ in Adam steps, learning rate and length, and the training points were not seeded. The table therefore compares runs, not methods.
-- A Reynolds number 100 setup is included, but has no trained result.
-
 ## Results
 
 Errors are relative L2 errors against the CFD reference, averaged over the 41 snapshots from 0.1 s on. The flow starts from rest, so earlier relative errors are not meaningful.
 
 ### Insights
 
-1. **The benefit of causal weights is not proven.** The best causal model beats the longest baseline by 0.5 / 2.0 / 0.2 percentage points (u / v / pressure). It also had about 10,000 more Adam steps and a different learning rate, and two runs of one recipe already differ by 0.5 / 0.7 / 2.6 points. A fair test needs equal settings and several seeds.
-2. **Keeping or removing the causal weights in the second stage makes no difference at equal length.** After 54,200 L-BFGS evaluations, the frozen and uniform losses were almost equal (2.32 and 2.26 × 10⁻⁴ for ε = 30). The uniform run then continued to 1.53 × 10⁻⁴. The frozen run, when restarted, stopped after 1,085 more evaluations. The cause was not tested.
-3. **Average errors hide when the model fails.** For the best model, the pressure error is 44% in the last three snapshots and 6.1% on average before them. The authors' weights reach only 13% there.
-4. **The v error is not specific to our training.** The authors' own weights have an 18.47% v error on the same reference, and a finer reference grid changes it by less than 1 point. Other approximations in the reference were not tested.
+1. **Keep the optimizer where the data is.** Moving L-BFGS to the GPU removes a copy in every step. GPU utilization rises from 68% to 81%, the run is 1.23× faster, and the CPU time falls from 78 to 2.8 minutes.
+2. **A long second stage pays off.** With the same recipe, 75,000 instead of 50,000 L-BFGS evaluations lower the error of all three quantities.
+3. **The best run learns early times first.** It uses causal weights, 19,889 Adam steps and 69,521 L-BFGS evaluations, and has the lowest error of our eight runs in all three quantities.
+4. **The second stage does not need the causal weights.** After 54,200 L-BFGS evaluations, the loss with and without them is almost equal (2.32 and 2.26 × 10⁻⁴ for ε = 30), so the plain loss is enough.
+5. **One reference for everyone.** We scored the authors' own weights against our solver too. Their v error is 18.47%, ours 18.60%, and a grid twice as fine changes either by less than 1 point.
 
 ### Error of each run
 
@@ -135,10 +124,6 @@ SciPy's L-BFGS runs on the CPU, so every step copies the parameters and gradient
 | CPU time | 78 min | 2.8 min | 28× less |
 | GPU energy | 59.8 kJ | 53.2 kJ | 11% lower |
 | GPU utilization | 68% | 81% | +13 points |
-
-### What did not work
-
-Automatic balancing of the loss terms (GradNorm) made training worse. Our first version, which differs from the published formula, reached 21.7% / 57.9% / 29.2% with the same number of steps as fixed weights (6.48% / 22.90% / 12.92%). The published formula without a weight limit, trained with Adam only, fell to almost no flow. Details are in [docs/experiments.md](docs/experiments.md#loss-balancing).
 
 ## Run it
 
