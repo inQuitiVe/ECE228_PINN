@@ -2,9 +2,13 @@
 
 [![CI](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/ECE228_PINN/actions/workflows/ci.yml)
 
+![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.webp)
+
+*Velocity along the flow (u), across it (v) and pressure (p): the network on the left, the computational fluid dynamics (CFD) reference on the right.*
+
 **Why it is needed.** A physics-informed neural network (PINN) learns a flow from its equations and its boundary and initial conditions, with no measured or simulated flow data. The price is training time, 1.6 to 4 hours per run here. In the original method, the optimizer of the long second stage (L-BFGS) runs on the CPU, and every step copies data between CPU and GPU. In our benchmark, the GPU was then only 68% busy.
 
-**What I contributed.** In a team of four, I ported the method of Rao et al. to PyTorch, replaced its CPU optimizer with PyTorch's L-BFGS, which keeps all data on the GPU, and wrote the flow solver that all models are scored against.
+**What it does.** This project ports the method of Rao et al. to PyTorch and replaces its CPU optimizer with PyTorch's L-BFGS, which keeps all data on the GPU. All models are scored against a flow solver that is part of the repository.
 
 | 1,000 loss evaluations of the same model | L-BFGS on the CPU (SciPy) | On the GPU (PyTorch) | Change |
 |---|---|---|---|
@@ -16,8 +20,6 @@
 The CPU time is summed over all cores.
 
 **How accurate it is.** Trained without any flow data, our best run matches the velocity of the original authors' network: 4.64% against 4.75% mean error along the flow, and 18.60% against 18.47% across it. The [error table](#error-of-each-run) lists every run with all three quantities.
-
-![Reproduced flow next to the CFD reference](assets/reproduce_vs_reference.gif)
 
 ## At a glance
 
@@ -44,19 +46,16 @@ flowchart TB
     training -->|trained network| evaluation
 ```
 
-## What I did
-
-This was a team project of four. My part:
+## How it was built
 
 | Stage | Work | Where |
 |---|---|---|
-| Reproduction | Ported the TensorFlow model to PyTorch and matched the original recipe | `src/unsteady.py`, `src/unsteady_strict_reproduce.py` |
-| Reference | Wrote the CFD solver that the models are scored against | `data/reference/` |
-| Speed | Replaced SciPy's optimizer with one that stays on the GPU, and measured both | [Optimizer speed](#optimizer-speed) |
-| Training | Added causal weights, which make the network learn early times first | `src/unsteady_causal.py` |
+| Reproduction | The TensorFlow model in PyTorch, matched to the original recipe | `src/unsteady.py`, `src/unsteady_strict_reproduce.py` |
+| Reference | The CFD solver that the models are scored against | `data/reference/` |
+| Speed | An optimizer that stays on the GPU instead of SciPy's, and a measurement of both | [Optimizer speed](#optimizer-speed) |
+| Training | Causal weights, which make the network learn early times first | `src/unsteady_causal.py` |
 | Evaluation | Error metrics, comparison of all runs, tests and CI | `src/bench_unsteady.py`, `scripts/recompute_table.py`, `tests/` |
-
-A teammate studied where to place the training points for the steady flow ([`src/steady/`](src/steady)). Two others explored network variants and a 3D extension, which are not in this repository.
+| Steady flow | Study of where to place the training points | [`src/steady/`](src/steady) |
 
 ## Method
 
@@ -141,7 +140,7 @@ The commands for the best model and all other runs are in [docs/experiments.md](
 
 ```
 src/             models, trainers and benchmark
-src/steady/      teammate's steady-flow study (TensorFlow 2)
+src/steady/      steady-flow study (TensorFlow 2)
 scripts/         training, benchmark and table scripts
 data/reference/  CFD solver and reference data
 results/re10/    weights and errors of each run in the table
@@ -151,7 +150,7 @@ tests/, docs/    tests and experiment notes
 
 ## Credits
 
-Team project for ECE 228 at UC San Diego, 2026.
+Project of a team of four for ECE 228 at UC San Diego, 2026.
 
 - The method, the original code and the weights and Fluent data in `results/reference/` are from C. Rao, H. Sun and Y. Liu, [*Physics-informed deep learning for incompressible laminar flows*](https://arxiv.org/abs/2002.10558), and their repository [PINN-laminar-flow](https://github.com/Raocp/PINN-laminar-flow).
 - Causal weights are from S. Wang, S. Sankaran and P. Perdikaris, [*Respecting causality for training physics-informed neural networks*](https://arxiv.org/abs/2203.07404).
